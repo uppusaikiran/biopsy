@@ -1,4 +1,13 @@
+__pycache__/
+*.py[cod]
+.venv/
 venv/
-#logs/
-*.pyc
-test_files/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+.DS_Store
+# never commit real samples
+samples/
+*.malware

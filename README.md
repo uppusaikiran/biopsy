@@ -1,49 +1,106 @@
-# Generic Parser for Analyzing Malware Files to Detect Suspicious Behaviour.
+# biopsy
 
-A Single Library Parser to extract meta information,static analysis and detect macros within the files.
+**Fast static triage for suspicious files.** Point it at a file (or a folder) and get, in one
+pass: what the file *really* is, its fingerprints, the risky parts of its structure, optional
+YARA hits, and a verdict, as readable text or JSON.
 
-# Usage:
-
-## PreRequsite
-1. Clone the Repo
-2. Create a virutalenv
+```console
+$ biopsy invoice.pdf
+invoice.pdf
+  PDF document · 1,284 bytes · entropy 5.412
+  sha256 9f2c…
+  verdict: suspicious (score 55/100)
+  !! JavaScript runs automatically on open: /JavaScript combined with /OpenAction or /AA
+  !  Hex-obfuscated name objects: 1 names use #xx escapes to hide keywords
 ```
-virtualenv pyenv
+
+Biopsy never executes or extracts a sample. It reads bytes and reports.
+
+## What it looks for
+
+| File type | Detected from bytes | Signals |
+|---|---|---|
+| **PDF** | `%PDF-` | Auto-run JavaScript (`/JS` + `/OpenAction`/`/AA`), `/Launch`, embedded files, XFA / rich media, **hex-obfuscated names** (`/J#61vaScript`), data after `%%EOF`, URIs |
+| **Office (OOXML)** | ZIP + `[Content_Types].xml` | **Remote template injection** (external `.dotm`), external links, VBA macros |
+| **Office (legacy OLE)** | `D0 CF 11 E0` | VBA macros: auto-exec triggers, suspicious keywords, IOCs ([oletools](https://github.com/decalage2/oletools)) |
+| **RTF** | `{\rt` | Equation Editor objects (CVE-2017-11882 / CVE-2018-0802 pattern), embedded OLE data, `\objupdate` |
+| **Windows PE** | `MZ` + `PE\0\0` | Packer sections, high-entropy sections, **process-injection API set**, W+X sections, few imports, odd timestamps, overlay, signature ([pefile](https://github.com/erocarrera/pefile)) |
+| **ZIP / tar** | magic bytes | Executable payloads, **double extensions** (`invoice.pdf.exe`), path traversal, password-protected payloads, decompression bombs |
+| **Everything** | | MD5 / SHA-1 / SHA-256, Shannon entropy, optional YARA |
+
+Also recognised (fingerprint + entropy only): ELF, Mach-O, 7z, RAR, gzip, LNK, scripts, HTML.
+
+## Install
+
+```bash
+pip install "biopsy[all] @ git+https://github.com/uppusaikiran/biopsy"
 ```
-3. Install the requirements.
+
+The core needs only the standard library. Extras add depth: `office` (oletools), `pe` (pefile),
+`yara` (yara-python). Without an extra, that analysis is skipped and the report says so.
+
+## Use
+
+```bash
+biopsy sample.docm                     # human-readable report
+biopsy ./quarantine/                   # walk a folder
+biopsy sample.exe --json               # machine-readable
+biopsy sample.exe --rules ./my-rules   # add YARA (rules that fail to compile are skipped)
+biopsy ./uploads --fail-on suspicious  # exit 1 if anything reaches the verdict (for CI / pipelines)
 ```
-pip install -r requirements.txt
-```
-### Script Usage
 
-```
-(pyenv) admin@cuckoo:~/generic-parser$ python app.py -h
-usage: app.py [-h] -f PATH [-s STORE] -y YARA -e EXTRACT [--version]
+As a library:
 
-optional arguments:
-  -h, --help            show this help message and exit
-  -f PATH, --path PATH  File Absolute Path
-  -s STORE, --store STORE
-                        Store to DB
-  -y YARA, --yara YARA  Apply Yara Matcher
-  -e EXTRACT, --extract EXTRACT
-                        Extract Features
-  --version             show program's version number and exit
+```python
+from biopsy import examine
+
+report = examine("sample.pdf")
+print(report.verdict, report.score)
+for finding in report.findings:  # most severe first
+    print(finding.severity, finding.title)
+```
+
+## How it works
 
 ```
-1. PATH  : This should point to the path of the malware file which you want to analyze.
-2. STORE : Enable this flag if you want to store in a database.
-3. YARA  : Enable this flag to apply yara to match for suspicious indicators in the file.
-4. version : Shows the version of the tool.
+file ─► detect (magic bytes) ─► fingerprint (hashes + entropy, one streaming pass)
+                              └► analyzer for that type ─► findings (info / low / medium / high)
+                                                         └► optional YARA ─► score 0–100 ─► verdict
+```
 
-### Features:
+```
+src/biopsy/
+├── detect.py        file type from bytes, never from the extension
+├── fingerprint.py   hashes + entropy
+├── analyzers/       pdf · office · rtf · pe · archive  (one module per type, one registry)
+├── yara_scan.py     optional rules, compiled once per run
+├── engine.py        detect → fingerprint → analyze → score
+├── report.py        Report / Finding / Severity
+└── cli.py           the `biopsy` command
+```
 
-1. Ability to Identify the Decomposition module selected based on the mime-type.
-2. Apply PDF based decomposition to extract features from the pdf file.
-3. Apply Office based decomposition to extract features of office files.
-4. Web Based files are decomposed to get interesting strings etc.
-5. Yara is applied on the entire file to get interesting matches which can help in identifying suspicious behaviour.
+A broken or hostile sample never crashes a run: analyzer errors become a finding.
 
-### Sample UseCases
+**Scoring:** high = 40, medium = 15, low = 5, each YARA hit = 15, capped at 100.
+60+ is *malicious*, 20+ is *suspicious*. It's a triage signal, not a detection engine.
 
- - Please refer to [USECASES](USECASES.md)
+## Develop
+
+```bash
+python -m venv .venv && . .venv/bin/activate
+pip install -e ".[dev]"
+pytest && ruff check .
+```
+
+Tests build synthetic samples on the fly (a crafted PDF, OOXML, RTF, archives and a minimal PE).
+No real malware is stored in this repository.
+
+## History
+
+Version 1 (2017–2018) was `generic-parser`, a Python 2 tool. Version 2 is a ground-up rewrite
+for Python 3.11+ with new detections (template injection, obfuscated PDF names, Equation
+Editor RTFs, injection APIs, archive tricks) and no bundled third-party rules.
+
+## License
+
+MIT
