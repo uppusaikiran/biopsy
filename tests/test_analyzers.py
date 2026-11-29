@@ -67,3 +67,20 @@ def test_mz_without_pe_header_is_not_a_pe(make):
 def test_yara_matches_and_skips_broken_rules(make, yara_rules):
     report = examine(make("sample.bin", b"xx BIOPSY-TEST xx"), str(yara_rules))
     assert [m["rule"] for m in report.yara] == ["biopsy_marker"]
+
+
+def test_pe_restored_v1_fields(minimal_pe):
+    d = examine(minimal_pe).details
+    assert d["exe"] is True and d["driver"] is False and d["dll"] is False
+    assert set(d["checksum"]) == {"declared", "actual"}
+    assert d["linker_version"] == "0.0" and d["export_count"] == 0
+    assert d["anti_debug"] == [] and d["anti_vm"] == []
+    assert {"entry_point", "subsystem", "debug_size", "export_size", "bound_imports"} <= set(d)
+
+
+def test_pe_anti_vm_signature_in_overlay(minimal_pe):
+    minimal_pe.write_bytes(minimal_pe.read_bytes() + b"..VBoxGuest..")
+    report = examine(minimal_pe)
+    assert report.details["anti_vm"][0]["technique"] == "VirtualBox guest strings"
+    assert "Anti-VM techniques" in titles(report)
+    assert report.details["overlay_bytes"] > 0

@@ -24,7 +24,7 @@ Biopsy never executes or extracts a sample. It reads bytes and reports.
 | **Office (OOXML)** | ZIP + `[Content_Types].xml` | **Remote template injection** (external `.dotm`), external links, VBA macros |
 | **Office (legacy OLE)** | `D0 CF 11 E0` | VBA macros: auto-exec triggers, suspicious keywords, IOCs ([oletools](https://github.com/decalage2/oletools)) |
 | **RTF** | `{\rt` | Equation Editor objects (CVE-2017-11882 / CVE-2018-0802 pattern), embedded OLE data, `\objupdate` |
-| **Windows PE** | `MZ` + `PE\0\0` | Packer sections, high-entropy sections, **process-injection API set**, W+X sections, few imports, odd timestamps, overlay, signature ([pefile](https://github.com/erocarrera/pefile)) |
+| **Windows PE** | `MZ` + `PE\0\0` | Packer sections, high-entropy sections, **process-injection API set**, **anti-debugging imports**, **anti-VM byte signatures** (Red Pill, VirtualPC, VMware, Xen, Bochs/QEMU, Torpig), W+X and non-standard sections, checksum mismatch, exports, linker / image version, driver vs exe vs DLL, odd timestamps, overlay, signature ([pefile](https://github.com/erocarrera/pefile)) |
 | **ZIP / tar** | magic bytes | Executable payloads, **double extensions** (`invoice.pdf.exe`), path traversal, password-protected payloads, decompression bombs |
 | **Everything** | | MD5 / SHA-1 / SHA-256, Shannon entropy, optional YARA |
 

@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from biopsy.analyzers.base import Analysis, missing_extra
+from biopsy.analyzers.pe_capabilities import STANDARD_SECTIONS, anti_debug, anti_vm
 from biopsy.fingerprint import entropy_of
 from biopsy.report import Severity
 
@@ -71,22 +72,64 @@ def analyze(path: Path) -> Analysis:
             imports[dll] = [i.name.decode("latin-1") for i in entry.imports if i.name]
         all_imports = {name for names in imports.values() for name in names}
 
+        exports = [
+            (e.name or b"").decode("latin-1") or f"ordinal_{e.ordinal}"
+            for e in getattr(getattr(pe, "DIRECTORY_ENTRY_EXPORT", None), "symbols", [])
+        ]
+        bound = len(getattr(pe, "DIRECTORY_ENTRY_BOUND_IMPORT", []))
+
         stamp = pe.FILE_HEADER.TimeDateStamp
         compiled = datetime.fromtimestamp(stamp, UTC) if stamp else None
         overlay = pe.get_overlay_data_start_offset()
+        opt = pe.OPTIONAL_HEADER
+        directories = opt.DATA_DIRECTORY
         result.details = {
             "machine": pefile.MACHINE_TYPE.get(pe.FILE_HEADER.Machine, hex(pe.FILE_HEADER.Machine)),
+            "subsystem": pefile.SUBSYSTEM_TYPE.get(opt.Subsystem, opt.Subsystem),
+            "exe": pe.is_exe(),
             "dll": pe.is_dll(),
+            "driver": pe.is_driver(),
+            "entry_point": hex(opt.AddressOfEntryPoint),
             "compiled": compiled.isoformat() if compiled else None,
+            "linker_version": f"{opt.MajorLinkerVersion}.{opt.MinorLinkerVersion}",
+            "image_version": f"{opt.MajorImageVersion}.{opt.MinorImageVersion}",
+            "checksum": {"declared": opt.CheckSum, "actual": pe.generate_checksum()},
             "sections": sections,
+            "nonstandard_sections": sorted(
+                s["name"] for s in sections if s["name"].lower() not in STANDARD_SECTIONS
+            ),
             "import_count": len(all_imports),
             "imported_dlls": sorted(imports),
+            "bound_imports": bound,
+            "export_count": len(exports),
+            "exports": exports[:50],
+            "export_size": directories[0].Size,
+            "debug_size": directories[6].Size,
             "suspicious_imports": sorted(all_imports & SUSPICIOUS),
-            "signed": pe.OPTIONAL_HEADER.DATA_DIRECTORY[4].VirtualAddress != 0,
+            "anti_debug": anti_debug(all_imports),
+            "anti_vm": anti_vm(path.read_bytes()),
+            "signed": directories[4].VirtualAddress != 0,
             "overlay_bytes": path.stat().st_size - overlay if overlay else 0,
         }
     finally:
         pe.close()
+
+    details = result.details
+    if details["driver"]:
+        result.flag(Severity.INFO, "Kernel-mode driver")
+    declared, actual = details["checksum"]["declared"], details["checksum"]["actual"]
+    if declared and declared != actual:
+        result.flag(
+            Severity.LOW, "PE checksum does not match", f"declared {declared}, actual {actual}"
+        )
+    if len(details["anti_debug"]) >= 2:
+        result.flag(Severity.MEDIUM, "Anti-debugging imports", ", ".join(details["anti_debug"][:8]))
+    strong_vm = [v["technique"] for v in details["anti_vm"] if v["strong"]]
+    weak_vm = [v["technique"] for v in details["anti_vm"] if not v["strong"]]
+    if strong_vm:
+        result.flag(Severity.MEDIUM, "Anti-VM techniques", ", ".join(strong_vm))
+    elif weak_vm:
+        result.flag(Severity.LOW, "Possible anti-VM byte patterns", ", ".join(weak_vm))
 
     names = {s["name"].lower() for s in sections}
     if names & PACKER_SECTIONS:
