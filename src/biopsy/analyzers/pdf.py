@@ -65,6 +65,11 @@ def analyze(path: Path) -> Analysis:
         "uris": uris,
     }
 
+    _flag(result, counts, obfuscated)
+    return result
+
+
+def _flag(result: Analysis, counts: Counter[str], obfuscated: int) -> None:
     has_js = counts["/JS"] or counts["/JavaScript"]
     auto = counts["/OpenAction"] or counts["/AA"]
     if has_js and auto:
@@ -97,4 +102,3 @@ def analyze(path: Path) -> Analysis:
         )
     if counts["/Encrypt"]:
         result.flag(Severity.LOW, "Encrypted PDF; contents could not be inspected")
-    return result

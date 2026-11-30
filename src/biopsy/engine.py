@@ -26,7 +26,7 @@ def examine(path: str | Path, rules_dir: str | None = None) -> Report:
     if analyzer := REGISTRY.get(detection.kind):
         try:
             analysis = analyzer(path)
-        except Exception as exc:  # a broken sample must never crash a triage run
+        except Exception as exc:  # noqa: BLE001  a broken sample must never crash a triage run
             report.findings.append(
                 Finding(
                     Severity.LOW,
