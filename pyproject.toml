@@ -22,7 +22,7 @@ classifiers = [
 dependencies = []
 
 [project.optional-dependencies]
-office = ["oletools>=0.60"]
+office = ["oletools>=0.60.2"]
 pe = ["pefile>=2023.2.7"]
 yara = ["yara-python>=4.3"]
 all = ["biopsy[office,pe,yara]"]
