@@ -23,7 +23,7 @@ dependencies = []
 
 [project.optional-dependencies]
 office = ["oletools>=0.60"]
-pe = ["pefile>=2023.2.7"]
+pe = ["pefile>=2024.8.26"]
 yara = ["yara-python>=4.3"]
 all = ["biopsy[office,pe,yara]"]
 dev = ["biopsy[all]", "pytest>=8", "ruff>=0.5"]
