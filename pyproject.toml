@@ -26,7 +26,7 @@ office = ["oletools>=0.60"]
 pe = ["pefile>=2023.2.7"]
 yara = ["yara-python>=4.3"]
 all = ["biopsy[office,pe,yara]"]
-dev = ["biopsy[all]", "pytest>=8", "ruff>=0.5"]
+dev = ["biopsy[all]", "pytest>=8", "ruff>=0.17.6"]
 
 [project.scripts]
 biopsy = "biopsy.cli:main"
