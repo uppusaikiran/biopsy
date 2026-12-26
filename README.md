@@ -1,3 +1,5 @@
+<img src="assets/logo.svg" width="96" height="96" alt="biopsy logo: a file under a magnifier">
+
 # biopsy
 
 **Fast static triage for suspicious files.** Point it at a file (or a folder) and get, in one
